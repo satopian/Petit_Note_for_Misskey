@@ -76,14 +76,14 @@ return true;
 return;
 }
 document.addEventListener('DOMContentLoaded',()=>{
-	document.addEventListener('dblclick', (e)=>{ e.preventDefault()}, { passive: false });
-	document.querySelector('.pickr').addEventListener('contextmenu', (e)=>{ e.preventDefault()}, { passive: false });	
+document.addEventListener('dblclick', (e)=>{ e.preventDefault()}, { passive: false });
+document.querySelector('.pickr').addEventListener('contextmenu', (e)=>{ e.preventDefault()}, { passive: false });	
 });
 </script>
 <link rel="stylesheet" href="./app/neo/neo.css?<?=h($parameter_day)?><?=h($petit_lot)?>">
 <script src="./app/neo/neo.js?<?=h($parameter_day)?><?=h($petit_lot)?>"></script>
 <script>
-	"use strict";
+"use strict";
 	//NEOの画像受信後の処理と画面移動
 	Neo.handleExit = ()=>{
 	<?php if($rep):?>
@@ -128,7 +128,6 @@ document.addEventListener('DOMContentLoaded',()=>{
 		return window.location.href = "./?mode=paintcom";
 	<?php endif;?>
 	}
-
 </script>
 </head>
 <body>
@@ -150,18 +149,18 @@ document.addEventListener('DOMContentLoaded',()=>{
 	</select>
 </span>
 <script>
-	"use strict";
-		const neo_toolSide = document.getElementById('neo-tool-side');
-		if(neo_toolSide){
-			neo_toolSide.addEventListener('change', (e) => {
-				if(!e.target)return
-				if(e.target instanceof HTMLInputElement){
-					if(e.target.dataset?.value){
-						Neo.setToolSide(e.target.dataset.value === 'true');
-					}
+"use strict";
+	const neo_toolSide = document.getElementById('neo-tool-side');
+	if(neo_toolSide){
+		neo_toolSide.addEventListener('change', (e) => {
+			if(!e.target)return
+			if(e.target instanceof HTMLInputElement){
+				if(e.target.dataset?.value){
+					Neo.setToolSide(e.target.dataset.value === 'true');
 				}
-			});
-		}
+			}
+		});
+	}
 	document.addEventListener("DOMContentLoaded", (e) => {
 			Neo.setStabilizeLevel(1);//0-5の範囲で手ぶれ補正の初期値を設定する
 	});
@@ -419,6 +418,7 @@ if(DynamicColor) PaletteListSetColor();
 </form>
 <script>
 "use strict";
+/** 描画時間を表示 */
 document.addEventListener('DOMContentLoaded',()=>{
 let s,m,h,d;let timerID=10;const stime=Date.now();const SetTimeCount=()=>{const now=Date.now();s=Math.floor((now-stime)/1E3);let disp="";86400<=s&&(d=Math.floor(s/86400),disp+=d+"<?php if($en):?>day <?php else:?>\u65e5<?php endif;?>",s-=86400*d);3600<=s&&(h=Math.floor(s/3600),disp+=h+"<?php if($en):?>hr <?php else:?>\u6642\u9593<?php endif;?>",s-=3600*h);60<=s&&(m=Math.floor(s/60),disp+=m+"<?php if($en):?>min <?php else:?>\u5206<?php endif;?>",s-=60*m);document.forms.namedItem("watch").count.value=disp+s+"<?php if($en):?>sec<?php else:?>\u79d2<?php endif;?>";clearTimeout(timerID);timerID = setTimeout(()=>{ SetTimeCount(); }, 250);};
 SetTimeCount();
