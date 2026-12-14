@@ -6,7 +6,7 @@
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<link rel="stylesheet" href="<?= h($skindir) ?>index.css?<?= h($petit_lot) ?>">
-	<link rel="preload" as="style" href="<?= h($skindir) ?>icomoon/style.css?<?= h($petit_lot) ?>" onload="this.rel='stylesheet'">
+	<link rel="stylesheet" href="<?= h($skindir) ?>icomoon/style.css?<?= h($petit_lot) ?>">
 	<link rel="preload" as="script" href="lib/<?= h(JQUERY) ?>">
 	<link rel="preload" as="script" href="<?= h($skindir) ?>js/common.js?<?= h($petit_lot) ?>">
 	<title><?= h($boardname) ?></title>
@@ -15,7 +15,7 @@
 			margin: 0 0 12px;
 		}
 	</style>
-	<script>
+	<script nonce="<?= h($csp_nonce ?? "") ?>">
 		const setAllNsfw = <?= h(isset($set_all_images_to_nsfw) ? ($set_all_images_to_nsfw ? "true" : "false") : "false") ?>;
 		const updateCwWidth = () => {
 			const attach_preview_wrap = document.getElementById("attach_preview_wrap");
@@ -101,7 +101,7 @@
 			<div class="error">
 				<?php if (!$tmps): ?>
 					<?php if ($en): ?>The images was not found.<?php else: ?>画像が見当たりません。<?php endif; ?><br>
-					<a href="#" onClick="history.back();return false;"><?php if ($en): ?>Back<?php else: ?>もどる<?php endif; ?></a>
+					<a href="#" data-action="historyback"><?php if ($en): ?>Back<?php else: ?>もどる<?php endif; ?></a>
 			</div>
 		<?php endif; ?>
 		<?php if ($tmps): ?>
@@ -118,7 +118,7 @@
 			<?php endforeach; ?>
 		</div>
 		<?php if ($aikotoba): ?>
-			<form action="./" method="POST" enctype="multipart/form-data" class="postform" id="image_rep" onsubmit="return res_form_submit(event,'image_rep')">
+			<form action="./" method="POST" enctype="multipart/form-data" class="postform" id="image_rep">
 				<div id="error_message_imgrep"></div>
 				<textarea name="cw" class="post_cw" id="cw" placeholder="<?php if ($en): ?>CW<?php else: ?>CW 注釈<?php endif; ?>"></textarea>
 				<div style="display:flex;" class="attach_preview_wrap" id="attach_preview_wrap">
@@ -162,7 +162,7 @@
 				</div>
 				<span class="icon-Simpleicons-Team-Simple-Misskey misskey_form_misskey_icon"></span> <input type="submit" value="<?php if ($en): ?>Post<?php else: ?>投稿する<?php endif; ?>" id="form_submit">
 			</form>
-			<script>
+			<script nonce="<?= h($csp_nonce ?? "") ?>">
 				document.addEventListener("DOMContentLoaded", function() {
 
 					document.getElementById('cw').style.display = "none";
@@ -177,6 +177,7 @@
 						}
 					});
 				});
+			const paintcom = true;
 			</script>
 		<?php else: ?>
 			<?php if ($en): ?>What's the secret word?:<?php else: ?>この掲示板の合言葉はなんですか?:<?php endif; ?>
@@ -199,9 +200,6 @@
 	</div>
 	<div id="bottom"></div>
 	<div id="page_top"><a class="icon-angles-up-solid"></a></div>
-	<script>
-		const paintcom = true;
-	</script>
 	<script src="lib/<?= h(JQUERY) ?>"></script>
 	<script src="<?= h($skindir) ?>js/common.js?<?= h($petit_lot) ?>"></script>
 </body>

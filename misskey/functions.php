@@ -2,7 +2,10 @@
 //Petit Note (c)さとぴあ @satopian 2021-2026 MIT License
 //https://paintbbs.sakura.ne.jp/
 
-$functions_ver=20260904;
+$functions_ver=20261213;
+
+//IPアドレス関連処理のインスタンスを作成
+$checkip = new CheckIp();
 
 /**
  * 編集モードログアウト
@@ -153,7 +156,12 @@ function age_check_required_to_view(): void {
  * @return bool パスワードが正しいかどうか
  */
 function is_adminpass(?string $pwd): bool {
-	global $admin_pass,$second_pass;
+	global $admin_pass,$second_pass,$reject_if_no_reverse_dns_admin_login;
+	global $checkip;
+
+	if($reject_if_no_reverse_dns_admin_login && $checkip->has_no_reverse_dns_ipv4()){//ホスト名がipアドレスになる場合は
+		return false; //リバースDNSがない場合はfalse
+	}
 	$pwd=(string)$pwd;
 	return ($pwd && $admin_pass && $second_pass && !hash_equals($admin_pass,$second_pass) && hash_equals($admin_pass,$pwd));
 }
@@ -163,7 +171,7 @@ function is_adminpass(?string $pwd): bool {
  * @return void
  */
 function admin_in(): void {
-	global $boardname,$use_diary,$petit_lot,$petit_ver,$skindir,$en,$latest_var,$enable_v1_legacy_template_unsafe_get_login;
+	global $boardname,$use_diary,$petit_lot,$petit_ver,$skindir,$en,$latest_var;
 
 	check_same_origin();
 	//禁止ホストをチェック
@@ -185,6 +193,7 @@ function admin_in(): void {
 	//フォームの表示時刻をセット
 	set_form_display_time();
 	$token = get_csrf_token();
+	$csp_nonce = csp_nonce();
 	$admin_pass= null;
 	// HTML出力
 	$templete='admin_in.html';
@@ -194,24 +203,16 @@ function admin_in(): void {
  * 管理者投稿モード 
  */
 function adminpost(): void {
-	global $second_pass,$en,$enable_v1_legacy_template_unsafe_get_login;
+	global $second_pass,$en;
 
-	if($enable_v1_legacy_template_unsafe_get_login){
-		//古いテンプレート互換設定の時
-		check_same_origin();
-	}else{
-		//新しいテンプレート使用時は
-		//same_originも、csrf_tokenもチェックする
-		check_csrf_token();
-	}
+	check_csrf_token();
 	//禁止ホストをチェック
 	check_badhost(['admin_in'=>true]);
 	//投稿間隔をチェック
 	check_submission_interval();
 	//Fetch API以外からのPOSTを拒否
 	check_post_via_javascript();
-
-
+	//パスワードを5回連続して間違えた時は拒絶
 	check_password_input_error_count();
 	session_sta();
 	if(!is_adminpass(filter_input_data('POST','adminpass'))){
@@ -232,25 +233,16 @@ function adminpost(): void {
  * 管理者削除モード 
  */
 function admin_del(): void {
-	global $second_pass,$en,$enable_v1_legacy_template_unsafe_get_login;
+	global $second_pass,$en;
 
-	if($enable_v1_legacy_template_unsafe_get_login){
-		//古いテンプレート互換設定の時
-		check_same_origin();
-	}else{
-		//新しいテンプレート使用時は
-		//same_originも、csrf_tokenもチェックする
-		check_csrf_token();
-	}
-
+	check_csrf_token();
 	//禁止ホストをチェック
 	check_badhost(['admin_in'=>true]);
 	//投稿間隔をチェック
 	check_submission_interval();
 	//Fetch API以外からのPOSTを拒否
 	check_post_via_javascript();
-
-
+	//パスワードを5回連続して間違えた時は拒絶
 	check_password_input_error_count();
 
 	session_sta();
@@ -407,7 +399,7 @@ function branch_destination_of_location(): void {
 		redirect('./?mode=catalog&page='.h($page));
 	}
 	if($search){
-		redirect('./?mode=search&page='.h($page).'&imgsearch='.h($imgsearch).'&q='.h($q).'&radio='.h($radio));
+		redirect('./?mode=search&page='.h($page).'&imgsearch='.h($imgsearch ? "on" : "off").'&q='.h($q).'&radio='.h($radio));
 	}
 	//ここまでに別処理がなければ通常ページ
 	if($page<0){//負の値の時はトップページにリダイレクト
@@ -431,19 +423,10 @@ function redirect(?string $url): void {
  * コンティニュー認証
  */
 function check_cont_pass(): void {
-	global $enable_v1_legacy_template_unsafe_get_login;
 	global $en;
 
 	check_submission_interval();
-
-	if($enable_v1_legacy_template_unsafe_get_login){
-		//古いテンプレート互換設定の時
-		check_same_origin();
-	}else{
-		//新しいテンプレート使用時は
-		//same_originも、csrf_tokenもチェックする
-		check_csrf_token();
-	}
+	check_csrf_token();
 
 	$adminmode = adminpost_valid() || admindel_valid(); 
 
@@ -456,24 +439,22 @@ function check_cont_pass(): void {
 		error($en? 'The article does not exist.':'記事がありません。');
 	}
 	check_open_no($no);
-	$rp=fopen(LOG_DIR."$no.log","r");
-	if(!$rp){
-		error($en?'This operation has failed.':'失敗しました。');
-	}
+	$rp=openFile(LOG_DIR."$no.log","r");
+	file_lock($rp,LOCK_SH);
 	while ($line = fgets($rp)) {
 		if(!trim($line)){
 			continue;
 		}
 		if(strpos($line,"\t".$id."\t")!==false){
 			[$_no,$sub,$name,$verified,$com,$url,$imgfile,$w,$h,$thumbnail,$painttime,$log_md5,$tool,$pchext,$time,$first_posted_time,$host,$userid,$hash,$oya]=explode("\t",trim($line));
-			if($id===$time && $no===$_no && ($adminmode && $verified ==='adminpost' || $pwd && password_verify($pwd,$hash))){
+			if($id===$time && $no===$_no && ($adminmode && $verified ==='adminpost' || pwd_verify($pwd,$hash))){
 				$flag = true;
 				break;
 			}
 			break;
 		}
 	}
-	closeFile ($rp);
+	closeFile($rp);
 	if(!$flag){
 		error($en?'password is wrong.':'パスワードが違います。');
 	}
@@ -553,7 +534,7 @@ function create_res(array $line,array $options=[]): array {
 	$three_point_sub = ($isset_catalog && (mb_strlen($sub)>15)) ? '…' :'';
 	$webpimg = $imgfile ? is_file('webp/'.$time.'t.webp') : false;
 	$com = (!$isset_catalog || $isset_search) ? $com : '';
-	$com = $com ? (!$isset_search ? str_replace('"\n"',"\n",$com) : str_replace('"\n"'," ",$com)) : '';
+	$com = $com !=='' ? (!$isset_search ? str_replace('"\n"',"\n",$com) : str_replace('"\n"'," ",$com)) : '';
 	$adminpost_valid = adminpost_valid();
 	$admindel_valid = admindel_valid();
 	$is_admin = $admindel_valid || $adminpost_valid;
@@ -564,11 +545,11 @@ function create_res(array $line,array $options=[]): array {
 		'name' => $name,
 		'verified' => $verified,
 		'com' => $com,
-		'url' => $url ? filter_var($url,FILTER_VALIDATE_URL) : '',
+		'url' => validated_url($url),
 		'img' => $imgfile,
 		'thumbnail' => $thumbnail_img,//webp or jpegのサムネイルのファイル名
 		'painttime' => ((!$all_hide_painttime || $is_admin) && $painttime) ? $painttime['ja'] : '',
-		'painttime_en' => (!$all_hide_painttime && $painttime) ? $painttime['en'] : '',
+		'painttime_en' => ((!$all_hide_painttime || $is_admin) && $painttime) ? $painttime['en'] : '',
 		'paintsec' => !$all_hide_painttime ? $paintsec : '',
 		'w' => ($w && ctype_digit($w)) ? $w :'',
 		'h' => ($h && ctype_digit($h)) ? $h :'',
@@ -597,7 +578,7 @@ function create_res(array $line,array $options=[]): array {
 		'webpimg' => $webpimg ? 'webp/'.$time.'t.webp' :false,
 		'hide_thumbnail' => $hide_thumbnail, //サムネイルにぼかしをかける時
 		'link_thumbnail' => $link_thumbnail, //サムネイルにリンクがある時
-		'not_deleted' => !(!$name && !$com && !$url&& !$imgfile && !$userid), //表示する記事がある親
+		'not_deleted' => $oya ==='oya' ? !is_oya_row_blank([$name,$com,$url,$imgfile,$userid]) : true, //表示する記事がある親
 	];
 
 	foreach($res as $key=>$val){
@@ -606,6 +587,22 @@ function create_res(array $line,array $options=[]): array {
 
 	return $res;
 }
+
+/**
+ * スレッドの親が削除すみかどうか判定する。
+ * 配列の項目がすべて空ならtrueを返す。
+ * @param array $values 判定する項目(name, com, url, imgfile, userid など)
+ * @return bool
+ */
+function is_oya_row_blank(array $values): bool {
+	foreach ($values as $value) {
+		if (($value ?? '') !== '') {
+			return false;
+		}
+	}
+	return true;
+}
+
 /**
  * ペイントツールの略称を正式名称に変換する
  * @param string|null $tool ペイントツールの略称
@@ -662,15 +659,17 @@ function create_chk_lins(array $chk_log_arr,?string $resno): array {
 	foreach($chk_resnos as $chk_resno){
 		//$resnoのログファイルは開かない
 		if(($chk_resno!==$resno)&&is_file(LOG_DIR."{$chk_resno}.log")){
-			check_open_no($chk_resno);
-			$cp=fopen(LOG_DIR."{$chk_resno}.log","r");
-			while($line=fgets($cp)){
-				if(!trim($line)){
-					continue;
-				}
-				$chk_lines[]=$line;
+
+		check_open_no($chk_resno);
+		$cp=openFile(LOG_DIR."{$chk_resno}.log","r");
+
+		while($line=fgets($cp)){
+			if(!trim($line)){
+				continue;
 			}
-			closefile($cp);
+			$chk_lines[]=$line;
+			}
+			closeFile($cp);
 		}
 	}
 	return $chk_lines;
@@ -702,9 +701,6 @@ function create_post_time(): string {
  */
 function create_array_from_fp($fp): array {
 	global $en;
-	if(!$fp){
-		error($en?'This operation has failed.':'失敗しました。');
-	}
 	// ファイルポインタを先頭に移動
 	rewind($fp);
 	$arr=[];
@@ -750,21 +746,20 @@ function get_prev_next_pages(int $page,int $pagedef,int $count_alllog): array {
 
 /**
  * ユーザーip 
- * @return string $ip
+ * @return string
  */
 function get_uip(): string {
-	$ip = $_SERVER["HTTP_CLIENT_IP"] ?? '';
-	$ip = $ip ?: ($_SERVER["HTTP_INCAP_CLIENT_IP"] ?? '');
-	$ip = $ip ?: ($_SERVER["HTTP_X_FORWARDED_FOR"] ?? '');
-	$ip = $ip ?: ($_SERVER["REMOTE_ADDR"] ?? '');
-	if (strstr($ip, ', ')) {
-		$ips = explode(', ', $ip);
-		$ip = $ips[0];
-	}
-	if(filter_var($ip, FILTER_VALIDATE_IP) === false){
-		return '';
-	}
-	return $ip;
+	global $checkip;
+	return $checkip->ip;
+}
+
+/**
+ * ユーザーhost 
+ * @return string
+ */
+function get_uhost(): string {
+	global $checkip;
+	return $checkip->host;
 }
 
 /**
@@ -827,10 +822,9 @@ function zero_check($str): bool {
 function com(?string $str,?string $verified=""): string {
 	global $use_autolink;
 
-	if(!$str){
+	if($str === null || $str === ''){
 		return '';
 	}
-
 	if($use_autolink){
 	$str=md_link($str,$verified);
 	$str=auto_link($str,$verified);
@@ -854,7 +848,7 @@ function md_link(?string $str, ?string $verified = ""): string {
 	$str = preg_replace_callback($pattern, function($matches) use ($rel) {
 			// エスケープされたバックスラッシュを特定の文字だけ解除
 			$text = str_replace(['\\[', '\\]', '\\(', '\\)'], ['[', ']', '(', ')'], $matches[1]);
-			$url = filter_var($matches[2], FILTER_VALIDATE_URL) ? $matches[2] : '';
+			$url = validated_url($matches[2]);
 			// 変換されたHTMLリンクを返す
 			if(!$url){
 				 // URLが無効ならテキストだけ返す
@@ -883,6 +877,26 @@ function auto_link(?string $str,?string $verified = ""): string {
 		$str= preg_replace("{(https?://[\w!\?/\+\-_~=;:\.,\*&@#\$%\(\)'\[\]]+)}",'<a href="$1" target="_blank" '.$rel.'>$1</a>',$str);
 	}
 		return (string)$str;
+}
+
+/**
+ * http/httpsのURLとして正しければ元の値を返し、そうでなければ空白を返す
+ *
+ * @param string|null $url
+ * @return string
+ */
+function validated_url(?string $url): string {
+	if(!$url){
+		return '';
+	}
+	if (!filter_var($url, FILTER_VALIDATE_URL)) {
+		return '';
+	}
+	$scheme = strtolower(parse_url($url, PHP_URL_SCHEME) ?? '');
+	if (!in_array($scheme, ['http', 'https'], true)) {
+		return '';
+	}
+	return $url;
 }
 
 /**
@@ -970,7 +984,6 @@ function convert2(bool $is_upload_img,?string $upload_img_mime_type,?string $fna
 	if(!$is_upload_img && $filesize < ($max_file_size_in_png_format_paint * 1024)){
 			return;
 	}
-	$upload_img_mime_type = ($upload_img_mime_type === true) ? "image/png" : $upload_img_mime_type;
 
 	switch($upload_img_mime_type){
 		case "image/png":
@@ -1099,7 +1112,11 @@ function make_thumbnail(?string $imgfile,?string $time,int $max_w,int $max_h): s
 function delete_file_if_sizeexceeds(string $upfile,$fp,$rp): void {
 	global $max_kb,$en;
 	clearstatcache();
-	if(filesize($upfile) > $max_kb*1024){
+	$server_max_mb = get_upload_max_filesize();
+	$max_b = $server_max_mb > 0
+	? min($max_kb * 1024, $server_max_mb * 1024 * 1024)
+	: $max_kb * 1024;
+	if(filesize($upfile) > $max_b){
 		closeFile($fp);
 		closeFile($rp);
 		safe_unlink($upfile);
@@ -1157,6 +1174,67 @@ function check_csrf_token(): void {
 		error($en?"CSRF token mismatch.\nPlease reload.":"CSRFトークンが一致しません。\nリロードしてください。");
 	}
 }
+/**
+ * nonceを作成
+ * @return string
+ */
+function get_nonce(): string {
+	$csp_nonce=bin2hex(random_bytes(16));
+	return h($csp_nonce);
+}
+
+/**
+ * CSP(Content-Security-Policy)ヘッダを出力し、インラインスクリプト用のnonceを返す
+ *
+ * $use_csp_nonce が false の時は何も出力せず、空文字を返す。
+ * nonceは1回のアクセスにつき1回だけ作り、以降は同じ値を返す。
+ * $csp_allow_hosts に書いた外部ホストは、script-src に追加で許可する。
+ *
+ * @return string nonce。CSPを使わない時は空文字
+ */
+function csp_nonce(): string {
+	global $use_csp_nonce, $csp_allow_hosts;
+
+	// 設定でオフなら、ヘッダを出さずに終わる
+	if (!($use_csp_nonce ?? false)) {
+		return '';
+	}
+
+	// nonceは最初の1回だけ作って、以降は同じ値を使い回す
+	static $csp_nonce = null;
+	if ($csp_nonce === null) {
+		$csp_nonce = get_nonce();
+	}
+
+	// 許可リスト部分(形式が正しいものだけ)
+	// ドメイン名末尾の`/`は自動的に除去される
+	$allow_sources_array = [];
+	foreach ($csp_allow_hosts ?? [] as $host) {
+		$host = rtrim(trim((string)$host),'/');
+		if (is_valid_csp_host($host)) {
+			$allow_sources_array[] = $host;
+		}
+	}
+	$allow = !empty($allow_sources_array) ? ' ' . implode(' ', $allow_sources_array) : '';
+	header("Content-Security-Policy: script-src 'self' 'nonce-{$csp_nonce}'{$allow}", false);
+	return $csp_nonce;
+}
+
+/**
+ * 許可リストの1件が、正しいホスト形式かを判定する
+ *
+ * 正しい例: https://www.googletagmanager.com
+ *           https://*.google-analytics.com
+ * 正しくない例: https以外、空白・;・,・改行を含むもの
+ *
+ * @param string $host
+ * @return bool
+ */
+function is_valid_csp_host(string $host): bool {
+	return preg_match('#^https://(\*\.)?[a-z0-9.-]+(:\d+)?\z#i', $host) === 1;
+}
+
+
 /**
  * session開始
  * ssession_start()のラッパー関数
@@ -1370,7 +1448,7 @@ function Reject_if_NGword_exists_in_the_post(): void {
 
 	$name = t(filter_input_data('POST','name'));
 	$sub = t(filter_input_data('POST','sub'));
-	$url = t(filter_input_data('POST','url',FILTER_VALIDATE_URL));
+	$url = t(filter_input_data('POST','url'));
 	$com = t(filter_input_data('POST','com'));
 	$pwd = t(filter_input_data('POST','pwd'));
 
@@ -1461,6 +1539,7 @@ function is_ngword ($ngwords, $strs): bool {
  */
 function is_badhost(array $options=[]): bool {
 	global $badhost,$reject_if_no_reverse_dns,$reject_if_no_reverse_dns_admin_login,$use_badhost_session_cache;
+	global $checkip;
 
 	//ホスト名が逆引きできないIPアドレスからの投稿を拒絶する
 	$reject_dns = $reject_if_no_reverse_dns ?? false;
@@ -1478,14 +1557,12 @@ function is_badhost(array $options=[]): bool {
 	}
 	//ホスト取得
 	$userip = get_uip();
-	$host = $userip ? gethostbyaddr($userip) :'';
+	$host = get_uhost();
 
 	if($host === $userip){//ホスト名がipアドレスになる場合は
-		if($reject_dns){
-			if(!$host || filter_var($userip, FILTER_VALIDATE_IP,FILTER_FLAG_IPV4)){//IPv4アドレスなら
+		if($reject_dns && $checkip->has_no_reverse_dns_ipv4()){
 				// ホスト名逆引き不可の場合は、拒絶するのみで禁止ホストとしてsessionにキャッシュしない
 				return true; //リバースDNSがない場合は拒絶
-			}
 		}
 		foreach($badhost as $value){
 			if (preg_match("/\A$value/i",$host)) {//前方一致
@@ -1522,6 +1599,7 @@ function init(): void {
 	check_dir(__DIR__."/log",0700);
 	check_dir(__DIR__."/webp");
 	check_dir(__DIR__."/template/cache");
+	check_dir(__DIR__."/template/errorlog",0700);
 	check_dir(__DIR__."/claplog",0700);
 	if(!is_file(LOG_DIR.'alllog.log')){
 	file_put_contents(LOG_DIR.'alllog.log','',FILE_APPEND|LOCK_EX);
@@ -1606,12 +1684,24 @@ return $msg;
  * 一括書き込み（上書き）
  * @param resource|false $fp
  * @param string|null $data
+ * @param array $options
+ * @return void
  */
-function writeFile ($fp,?string $data): void {
+function writeFile ($fp,?string $data,array $options=[]): void {
 	global $en;
-	if(!$data){
-		closeFile($fp);
-		error($en ? 'Log write failed.' : 'ログの書き込みに失敗しました。');
+	$no_error_msg = isset($options['no_error_msg']);
+	$paintcom = isset($options['paintcom']);
+	$allow_empty_write = isset($options["allow_empty"]);
+	if(!$fp || (!$data && !$allow_empty_write)){
+		if($paintcom){
+			closeFile($fp);	
+			location_paintcom();//未投稿画像の投稿フォームへ
+		}
+		if(!$no_error_msg){
+			closeFile($fp);	
+			error($en?'This operation has failed.':'失敗しました。');
+		}
+		return;
 	}
 	ftruncate($fp,0);
 	rewind($fp);
@@ -1619,8 +1709,61 @@ function writeFile ($fp,?string $data): void {
 	fwrite($fp, $data);
 }
 
+/** 
+ * ファイルポインタを開く
+ * @param string $filename ファイル名
+ * @param string $mode fopen()のモード
+ * @param array $options オプション
+ * @return resource
+ */
+function openFile($filename,$mode,array $options=[]){
+	global $en;
+	$fp = fopen($filename, $mode);
+	if(!$fp){
+		if(isset($options['paintcom'])){
+			location_paintcom();//未投稿画像の投稿フォームへ
+		}
+		error($en?'This operation has failed.':'失敗しました。');
+	}
+	return $fp;
+}
+
 /**
- * fpクローズ
+ *flockのラッパー関数
+ *LOCK_EXの時にのみエラー処理を行う 
+ * @param resource|false $fp
+ * @param int $lock
+ * @param array $options
+ * @return void
+ */
+function file_lock($fp, int $lock, array $options=[]): void {
+	global $en;
+
+	$paintcom = isset($options['paintcom']);
+	if(!$fp){
+		if($paintcom){
+			location_paintcom();//未投稿画像の投稿フォームへ
+		}
+		if($lock === LOCK_EX){
+			error($en?'This operation has failed.':'失敗しました。');
+		}
+		exit();
+	}
+
+	$flock=flock($fp, $lock);
+	if (!$flock) {
+		if($lock === LOCK_EX){//解除と共有ロックの時にはエラーメッセージを出さない
+			closeFile($fp);	
+			if($paintcom){
+				location_paintcom();//未投稿画像の投稿フォームへ
+			}
+			error($en?'This operation has failed.':'失敗しました。');
+		}
+	}
+}
+
+/**
+ * ファイルポインタを閉じる
  * @param resource|false $fp
  * @return void
  */
@@ -1630,6 +1773,20 @@ function closeFile ($fp): void {
 		file_lock($fp, LOCK_UN);
 		fclose($fp);
 	}
+}
+
+/**
+ * password_verify()のラッパー関数
+ * パスワードが入力されていない時はfalseを返す
+ * @param string|null $pwd
+ * @param string|null $hash
+ * @return bool
+ */
+function pwd_verify(?string $pwd,?string $hash):bool{
+	if(!$pwd||!$hash){
+		return false;
+	}
+	return password_verify($pwd,$hash);
 }
 
 /**
@@ -1796,28 +1953,33 @@ function microtime2time($microtime): int {
 function create_formatted_text_from_post(?string $name,?string $sub,?string $url,?string $com): array {
 	global $en,$name_input_required,$subject_input_required,$comment_input_required;
 
-	if(!$name||preg_match("/\A\s*\z/u",$name)) $name="";
-	if(!$sub||preg_match("/\A\s*\z/u",$sub))   $sub="";
-	if(!$url||!(string)filter_var($url,FILTER_VALIDATE_URL)||!preg_match('{\Ahttps?://}', $url)||preg_match("/\A\s*\z/u",$url)) $url="";
-	if(!$com||preg_match("/\A\s*\z/u",$com)) $com="";
+	$name = (string)$name;
+	$sub = (string)$sub;
+	$com = (string)$com;
+	$url = (string)$url;
+
+	if(trim($name) === ''||preg_match("/\A\s*\z/u",$name)) $name='';
+	if(trim($sub) === ''||preg_match("/\A\s*\z/u",$sub))   $sub='';
+	if(trim($com) === ''||preg_match("/\A\s*\z/u",$com)) $com='';
+	$url = validated_url($url);
 	$com=str_replace(["\r\n","\r"],"\n",$com);
 	$com = preg_replace("/(\s*\n){4,}/u","\n",$com); //不要改行カット
 	$com=str_replace("\n",'"\n"',$com);
-	if(!$name){
+	if($name === ''){
 		if($name_input_required){
 			error($en?'Please enter your name.':'名前がありません。');
 		}else{
 			$name='anonymous';
 		}
 	}
-	if(!$sub){
+	if($sub === ''){
 		if($subject_input_required){
 			error($en?'Please enter subject.':'題名がありません。');
 		}else{
 			$sub= $en ? 'No subject':'無題';
 		}
 	}
-	if(!$com && $comment_input_required){
+	if($com === '' && $comment_input_required){
 		error($en?'Please enter your comment.':'何か書いてください。');
 	}
 	$formatted_post=[
@@ -1842,9 +2004,12 @@ function is_neo(?string $src): bool {
 	if(!$src){
 		return false;
 	}
-	$fp = fopen("$src", "rb");
+	$fp = fopen($src, "rb");
+	if(!$fp){
+		return false;
+	}
 	$is_neo=(fread($fp,3)==="NEO");
-	fclose($fp);
+	closeFile($fp);
 	return $is_neo;
 }
 /**
@@ -1856,10 +2021,15 @@ function get_pch_size(?string $src): ?array {
 	if(!$src){
 		return null;
 	}
-	$fp = fopen("$src", "rb");
+
+	$fp = fopen($src, "rb");
+	if(!$fp){
+		return null;
+	}
+
 	$is_neo=(fread($fp,3)==="NEO");//ファイルポインタが3byte移動
 	$pch_data=(string)bin2hex(fread($fp,5));
-	fclose($fp);
+	closeFile($fp);
 	if(!$is_neo || !$pch_data){
 		return null;
 	}
@@ -1878,6 +2048,33 @@ function get_pch_size(?string $src): ?array {
 		return null;
 	}
 	return[(int)$width,(int)$height];
+}
+
+/**
+ * pchファイルをコピー
+ * @param string $temp_basepath 一時ファイルのパス。
+ * @param string $time タイムスタンプ。
+ * @return array 
+ */
+function copy_pch_file(string $temp_basepath,string $time): array {
+	$pch_src='';
+		// .pch, .tgkr, .chi, .psd, ブランク どれかが返ってくる
+		if($pchext = check_pch_ext($temp_basepath,['upload'=>true])){
+			$pch_src = $temp_basepath.$pchext;
+			$pch_dst = IMG_DIR.$time.$pchext;
+			if(copy($pch_src, $pch_dst)){
+				chmod($pch_dst,0606);
+			}
+		}
+		//litaChixのカラーセット
+		$aco_src = $temp_basepath.".aco";
+		$aco_dst = IMG_DIR.$time.".aco";
+		if(is_file($aco_src)){
+			if(copy($aco_src, $aco_dst)){
+				chmod($aco_dst,0606);
+			}
+		}
+		return [$pchext,$pch_src,$aco_src];
 }
 
 /**
@@ -1919,12 +2116,16 @@ function ini_get_size_mb(string $key): float {
 					return ($num / 1024 / 1024); // 単位なし → バイトとして処理
 	}
 }
+
 /**
  * サーバーに投稿可能な最大ファイルサイズを取得 単位MB 
  */
 function get_upload_max_filesize(): float {
 	$upload_max = ini_get_size_mb('upload_max_filesize');
 	$post_max = ini_get_size_mb('post_max_size');
+	//0、-1は無制限
+	if ($upload_max <= 0) return max($post_max, 0.0);
+	if ($post_max <= 0) return $upload_max;
 	return min($upload_max, $post_max);
 }
 
@@ -1962,7 +2163,7 @@ function check_password_input_error_count(): void {
 	}
 	$file=__DIR__.'/template/errorlog/error.log';
 	$userip = get_uip();
-	check_dir(__DIR__.'/template/errorlog/');
+	check_dir(__DIR__.'/template/errorlog/',0700);
 	$arr_err=is_file($file) ? file($file):[];
 	if(count($arr_err)>=5){
 		error($en?'Rejected.':'拒絶されました。');
@@ -1973,7 +2174,7 @@ function check_password_input_error_count(): void {
 		file_put_contents($file,$errlog,FILE_APPEND);
 		chmod($file,0600);
 	}else{
-			safe_unlink($file);
+		safe_unlink($file);
 	}
 }
 
@@ -2012,25 +2213,6 @@ function getTranslatedLayerName(): string {
 	return "Layer";
 }
 
-/**
- *flockのラッパー関数 
- * @param resource|false $fp
- * @param int $lock
- * @param array $options
- * @return void
- */
-function file_lock($fp, int $lock, array $options=[]): void {
-	global $en;
-	$flock=flock($fp, $lock);
-	if (!$flock) {
-		if($lock !== LOCK_UN){//ロック解除以外の時
-			if(isset($options['paintcom'])){
-				location_paintcom();//未投稿画像の投稿フォームへ
-			}
-			error($en ? 'Failed to lock the file.' : 'ファイルのロックに失敗しました。');
-		}
-	}
-}
 /**
  * filter_input のラッパー関数
  * @param string $input
@@ -2117,5 +2299,56 @@ function rejectSqlInjectionAttempt(): void {
 	if($hasSuspiciousValue){
 			header("HTTP/1.1 403 Forbidden");
 			exit();
+	}
+}
+
+/**
+ * IPアドレスとホスト名を取得するクラス
+ */
+class CheckIp
+{
+
+	public string $ip;
+	public string|false $host;
+
+	public function __construct()
+	{
+		$this->ip = $this->get_user_ip();
+		$this->host = $this->ip ? gethostbyaddr($this->ip) : '';
+	}
+	/**
+	 * ユーザーip 
+	 * @return string $ip
+	 */
+	private function get_user_ip(): string
+	{
+		$ip = $_SERVER["HTTP_CLIENT_IP"] ?? '';
+		$ip = $ip ?: ($_SERVER["HTTP_INCAP_CLIENT_IP"] ?? '');
+		$ip = $ip ?: ($_SERVER["HTTP_X_FORWARDED_FOR"] ?? '');
+		$ip = $ip ?: ($_SERVER["REMOTE_ADDR"] ?? '');
+		if (strstr($ip, ', ')) {
+			$ips = explode(', ', $ip);
+			$ip = $ips[0];
+		}
+		if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+			return '';
+		}
+		return $ip;
+	}
+	/**
+	 * ホスト名が逆引きできないIPアドレスかどうかチェック
+	 * @return bool true:逆引きできないIPアドレス false:逆引きできるIPアドレス
+	 */
+	public function has_no_reverse_dns_ipv4(): bool
+	{
+		//ホスト取得
+		if ($this->host === $this->ip) { //ホスト名がipアドレスになる場合は
+			if (!$this->ip || filter_var($this->ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false
+			) {
+				//IPv4アドレスでホスト名逆引き不可の場合
+				return true;
+			}
+		}
+		return false;
 	}
 }

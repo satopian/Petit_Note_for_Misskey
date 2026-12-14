@@ -101,6 +101,8 @@ class misskey_note
 		$misskey_server_radio_cookie = (string)filter_input_data('COOKIE', "misskey_server_radio_cookie");
 		$misskey_server_direct_input_cookie = ""; //テンプレート互換
 
+		$csp_nonce = csp_nonce();
+
 		$admin_pass = null;
 		// HTML出力
 		$templete = 'post2misskey.html';
@@ -192,6 +194,11 @@ class misskey_note
 		if (!$arrowd) {
 			redirect('./');
 		}
+
+		$csp_nonce = csp_nonce();
+		
+		$admin_pass = null;
+		
 		$templete = 'success.html';
 		include $skindir . $templete;
 		exit();

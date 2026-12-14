@@ -122,6 +122,37 @@ $check_password_input_error_count = false;
 $security_timer = 0;
 // $security_timer = 60;
 
+//CSP nonceを使用してインラインのJavascriptの実行を制限する
+// する: true しない: false
+
+// $use_csp_nonce = true;
+$use_csp_nonce = false;
+
+// 注意:安全性を高めるための設定ですが、する: trueに設定するとテンプレートのJavascriptが動作しなくなる可能性があります。
+// またCDNやGoogle Analyticsなど外部サイトのJavascriptを使用する場合は以下の設定でそのドメインを許可する必要があります。
+
+// 外部サービスのスクリプトを使うとき(Googleアナリティクス、広告、CDNなど)
+
+// $use_csp_nonce = true;に設定時は
+// セキュリティのため、外部サイトのスクリプトの実行をブロックします。
+// GoogleアナリティクスやCDNなど、外部サイトのスクリプトを使うときは、
+// 「https://ドメイン名」の形式で「許可リスト」に記述してください。
+
+// 許可リスト
+// カンマ区切りで複数指定可
+
+$csp_allow_hosts = [
+    'https://www.googletagmanager.com',
+    // 'https://www.google-analytics.com',
+        // 'https://cdn.jsdelivr.net/',
+];
+
+//テンプレートを改造する方は
+
+//CSP nonceを有効にした時のテンプレートの記述方法
+//https://github.com/satopian/Petit_Note/tree/master/README_CSP_nonce.md
+//をご一読ください。
+
 /*詳細設定*/
 
 //タイムゾーン 日本時間で良ければ初期値 "asia/tokyo"
@@ -160,16 +191,3 @@ $misskey_servers=
 define("CRYPT_PASS","wpt5ULbYvrF3L5R");//暗号鍵初期値
 define("CRYPT_METHOD","aes-128-cbc");
 define("CRYPT_IV","T3pkYxNyjN7Wz3pu");//半角英数16文字
-
-/*変更不可*/
-
-//変更しないでください
-//テンポラリ
-define("TEMP_DIR","temp/");
-//ログ
-define("LOG_DIR","log/");
-//画像
-define("IMG_DIR","src/");
-//画像
-define("THUMB_DIR","thumbnail/");
-

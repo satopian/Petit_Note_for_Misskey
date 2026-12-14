@@ -2,7 +2,7 @@
 //Petit Note (c)さとぴあ @satopian 2021-2026
 //1スレッド1ログファイル形式のスレッド式画像掲示板
 $petit_ver='for_misskey';
-$petit_lot='lot.20260723';
+$petit_lot='lot.20261211';
 $lang = ($http_langs = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '')
   ? explode( ',', $http_langs )[0] : '';
 $en= (stripos($lang,'ja')!==0);
@@ -36,12 +36,29 @@ check_file(__DIR__.'/lib/'.JQUERY);
 check_file(__DIR__.'/config.php');
 require_once(__DIR__.'/config.php');
 
-//テンプレート
+/**
+ * テンプレート
+ * @var string $skindir
+ */
 $skindir='template/'.$skindir;
 
 if(!isset($admin_pass)||!$admin_pass){
 	error($en?'The administrator password has not been set.':'管理者パスワードが設定されていません。');
 }
+
+/** 
+ディレクトリ
+*/
+
+// テンポラリ
+defined("TEMP_DIR") || define("TEMP_DIR","temp/");
+// ログ
+defined("LOG_DIR") || define("LOG_DIR","log/");
+// 画像
+defined("IMG_DIR") || define("IMG_DIR","src/");
+// サムネイル
+defined("THUMB_DIR") || define("THUMB_DIR","thumbnail/");
+
 $max_com= $max_com ?? 1000;
 $deny_all_posts= $deny_all_posts ?? ($denny_all_posts ?? false);
 $badhost=$badhost ?? []; 
@@ -228,6 +245,8 @@ function paint(): void {
 		$max_pch = min((int)ini_get('post_max_size'),(int)ini_get('upload_max_filesize'));
 	} 
 
+	$admin_pass= null;
+
 	switch($app){
 		case 'chi'://litaChix
 		
@@ -285,7 +304,6 @@ function paint(): void {
 			$palettes=$initial_palette.implode('',$arr_pal);
 			$palsize = count($arr_dynp) + 1;
 
-			$admin_pass= null;
 			// HTML出力
 			$templete='paint_neo.html';
 			include __DIR__.'/'.$skindir.$templete;
@@ -355,6 +373,9 @@ function paintcom(): void {
 	$pwdc = (string)filter_input_data('COOKIE','pwdc');
 	$urlc = (string)filter_input_data('COOKIE','urlc');
 
+	$csp_nonce = csp_nonce();
+	$admin_pass = null;
+
 	// HTML出力
 	$templete='paint_com.html';
 	include __DIR__.'/'.$skindir.$templete;
@@ -418,6 +439,9 @@ function defaultview(): void {
 	
 		$petit_ver="";
 
+		$csp_nonce = csp_nonce();
+
+		$admin_pass= null;
 		// HTML出力
 		$templete='main.html';
 		include __DIR__.'/'.$skindir.$templete;

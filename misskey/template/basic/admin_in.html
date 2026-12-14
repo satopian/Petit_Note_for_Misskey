@@ -5,7 +5,7 @@
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="<?=h($skindir)?>index.css?<?=h($petit_lot)?>">
-<link rel="preload" as="style" href="<?=h($skindir)?>icomoon/style.css?<?=h($petit_lot)?>" onload="this.rel='stylesheet'">
+<link rel="stylesheet" href="<?=h($skindir)?>icomoon/style.css?<?=h($petit_lot)?>">
 <link rel="preload" as="script" href="lib/<?=h(JQUERY)?>">
 <link rel="preload" as="script" href="<?=h($skindir)?>js/common.js?<?=h($petit_lot)?>">
 	<title><?=h($boardname)?></title> 
@@ -49,7 +49,7 @@
 
 	<?php if(!$adminpost || !$admindel):?>
 
-	<form action="./" method="post" class="admin" id="res_form" onsubmit="return res_form_submit(event)">
+	<form action="./" method="post" class="admin" id="res_form">
 	<div id="error_message"></div>
 		<?php if(!$adminpost):?>
 		
