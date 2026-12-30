@@ -3,7 +3,6 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<link rel="preload" as="script" href="lib/<?=h(JQUERY)?>">
 	<link rel="stylesheet" href="<?=h($skindir)?>index.css?<?=h($petit_lot)?>">
 	<link rel="preload" as="script" href="<?=h($skindir)?>js/common.js?<?=h($petit_lot)?>">
 	<style>
@@ -46,7 +45,6 @@
 <?php endforeach;?>
 <input type="hidden" name="mode" value="create_misskey_authrequesturl">
 <input type="submit" value="<?php if($en):?>Note<?php else:?>ノート<?php endif;?>" class="post_share_button">
-<script src="lib/<?=h(JQUERY)?>"></script>
 <script src="<?=h($skindir)?>js/common.js?<?=h($petit_lot)?>"></script>
 </form>
 </div>
